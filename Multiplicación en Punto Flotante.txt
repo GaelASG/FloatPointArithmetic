@@ -1,0 +1,102 @@
+#include <iostream>
+#include <bitset>
+#include <cmath>
+
+using namespace std;
+
+struct FloatParts {
+    unsigned int sign : 1;
+    unsigned int exponent : 8;
+    unsigned int significand : 23;
+};
+
+void printBits(float num) {
+    unsigned int* p = reinterpret_cast<unsigned int*>(&num);
+    bitset<32> bits(*p);
+    cout << bits << endl;
+}
+
+FloatParts decomposeFloat(float num) {
+    FloatParts parts;
+    unsigned int* p = reinterpret_cast<unsigned int*>(&num);
+    unsigned int bits = *p;
+
+    parts.sign = (bits >> 31) & 1;
+    parts.exponent = (bits >> 23) & 0xFF;
+    parts.significand = bits & 0x7FFFFF;
+
+    return parts;
+}
+
+float assembleFloat(FloatParts parts) {
+    unsigned int result = (parts.sign << 31) | (parts.exponent << 23) | parts.significand;
+    return *reinterpret_cast<float*>(&result);
+}
+
+unsigned int normalizeSignificand(unsigned int significand) {
+    significand |= (1 << 23);
+    return significand;
+}
+
+unsigned int roundSignificand(unsigned int significand) {
+    if (significand & (1 << 22)) {
+        significand++;
+    }
+    return significand & 0x7FFFFF;
+}
+
+int handleBias(int exponent) {
+    int bias = 127; 
+    return exponent - bias;
+}
+
+int main() {
+    float x, y;
+    cout << "Ingrese el primer numero flotante: ";
+    cin >> x;
+    cout << "Ingrese el segundo numero flotante: ";
+    cin >> y;
+
+    FloatParts x_parts = decomposeFloat(x);
+    FloatParts y_parts = decomposeFloat(y);
+
+    if (x == 0 || y == 0) {
+        cout << "El resultado de la multiplicacion es 0 debido a que uno de los valores es 0." << endl;
+        return 0;
+    }
+
+    int exp_x = x_parts.exponent - 127;
+    int exp_y = y_parts.exponent - 127;
+    int result_exp = exp_x + exp_y;
+
+    if (result_exp > 127) {
+        cout << "Overflow de exponente" << endl;
+        return 0;
+    } else if (result_exp < -126) {
+        cout << "Underflow de exponente" << endl;
+        return 0;
+    }
+
+    unsigned int significand_x = normalizeSignificand(x_parts.significand);
+    unsigned int significand_y = normalizeSignificand(y_parts.significand);
+    unsigned long long result_significand = (unsigned long long)significand_x * significand_y;
+
+    result_significand >>= 23; 
+
+    result_significand = roundSignificand(result_significand);
+
+    FloatParts result_parts;
+    result_parts.sign = x_parts.sign ^ y_parts.sign; 
+    result_parts.exponent = result_exp + 127;
+    result_parts.significand = result_significand;
+
+    float result = assembleFloat(result_parts);
+
+    cout << "Resultado de la multiplicacion (algoritmo): " << result << endl;
+    cout << "Resultado de la multiplicacion en C++: " << x * y << endl;
+
+    cout << "Patron de bits del resultado calculado: ";
+    printBits(result);
+
+    return 0;
+}
